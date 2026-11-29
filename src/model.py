@@ -52,7 +52,7 @@ class ConvolutionalLayer(nn.Module):
             torch.randn(out_channels, in_channels,
                         kernel_size, kernel_size) * std
         )
-        self.bias = nn.Parameter(torch.randn(out_channels))
+        self.bias = nn.Parameter(torch.zeros(out_channels))
 
     # for every image that passes through the layer, calculate the scoring for a filter
     def forward(self, x):
@@ -118,7 +118,46 @@ class MaxPoolingLayer(nn.Module):
     def forward(self, x):
         return self.pool(x)
 
-# create the CNN
 
+class CRNN(nn.Module):
+    """CNN + bidirectional LSTM + linear classifier, trained with CTC.
 
-# create the RNN
+    Input : images (B, 1, IMG_HEIGHT, W)
+    Output: logits (B, T, num_classes), where T = W // 4
+
+    CNN: three conv->ReLU->pool blocks. The first two pools halve height and
+    width; the third halves only the height, so the width (time axis) shrinks
+    by 4 in total. This keeps enough timesteps for CTC to fit every symbol.
+    The height is then flattened into the feature dimension and an LSTM reads
+    the image left to right. num_classes = vocab size + 1 (index 0 = blank).
+    """
+
+    WIDTH_DOWNSAMPLE = 4
+
+    def __init__(self, num_classes, img_height=64, channels=(16, 32, 64),
+                 hidden_size=128, num_layers=2, dropout=0.2):
+        super().__init__()
+        c1, c2, c3 = channels
+        self.cnn = nn.Sequential(
+            ConvolutionalLayer(1, c1), nn.ReLU(), MaxPoolingLayer(2, 2),
+            ConvolutionalLayer(c1, c2), nn.ReLU(), MaxPoolingLayer(2, 2),
+            ConvolutionalLayer(c2, c3), nn.ReLU(),
+            MaxPoolingLayer((2, 1), (2, 1)),
+        )
+        feat_dim = c3 * (img_height // 8)
+        self.rnn = nn.LSTM(feat_dim, hidden_size, num_layers=num_layers,
+                           bidirectional=True, batch_first=True,
+                           dropout=dropout if num_layers > 1 else 0.0)
+        self.classifier = nn.Linear(2 * hidden_size, num_classes)
+
+    def output_lengths(self, widths):
+        """Convert real pixel widths to the number of CTC timesteps."""
+        return torch.clamp(widths // self.WIDTH_DOWNSAMPLE, min=1)
+
+    def forward(self, x):
+        feats = self.cnn(x)                       # (B, C, H', W')
+        B, C, H, W = feats.shape
+        feats = feats.permute(0, 3, 1, 2)         # (B, W', C, H')
+        feats = feats.reshape(B, W, C * H)        # (B, W', C*H')
+        out, _ = self.rnn(feats)                  # (B, W', 2*hidden)
+        return self.classifier(out)               # (B, W', num_classes)
