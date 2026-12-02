@@ -15,3 +15,5 @@ __pycache__/
 
 # Jupyter notebooks
 .ipynb_checkpoints/
+# Trained model checkpoints
+checkpoints/

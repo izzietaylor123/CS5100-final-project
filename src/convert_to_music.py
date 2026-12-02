@@ -1,7 +1,6 @@
 import os
 import numpy as np
 from scipy.io import wavfile
-import sounddevice as sd
 
 NOTE_OFFSETS = {
     'C': 0, 'C#': 1, 'Db': 1, 'D': 2, 'D#': 3, 'Eb': 3,
@@ -108,7 +107,7 @@ def semantic_to_audio(tokens, bpm=120, sample_rate=44100):
 def load_semantic(path):
     """Reads a .semantic file (tab-separated tokens) into a list of tokens."""
     if not os.path.isfile(path):
-        return f"Error: invalid file path: {path}"
+        raise FileNotFoundError(f"invalid file path: {path}")
 
     with open(path) as f:
         return f.read().split()
@@ -125,11 +124,12 @@ def sample_to_audio(sample=None, bpm=120, sample_rate=44100, play=True):
         sample = load_semantic(sample)
 
     if not isinstance(sample, list):
-        print("Error: sample must be a list of tokens or a valid path to a .semantic file")
+        raise TypeError("sample must be a list of tokens or a valid path to a .semantic file")
 
     audio = semantic_to_audio(sample, bpm=bpm, sample_rate=sample_rate)
 
     if play: # play it outloud!!
+        import sounddevice as sd  # imported lazily so headless machines can import this module
         sd.play(audio, samplerate=sample_rate)
         sd.wait()
     return audio
