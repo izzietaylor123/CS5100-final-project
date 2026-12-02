@@ -105,6 +105,10 @@ def main():
     (CHECKPOINT_DIR / "vocab.json").write_text(json.dumps(token_to_id))
 
     best_ser = float("inf")
+
+    # keep track of epoch history
+    history = []
+
     for epoch in range(1, args.epochs + 1):
         start = time.time()
         print(f"--- epoch {epoch}/{args.epochs} ---", flush=True)
@@ -112,6 +116,12 @@ def main():
                                   id_to_token, optimizer, name="train")
         val_loss, val_ser = run_epoch(model, val_loader, criterion, device,
                                       id_to_token, name="val")
+
+        history.append({"epoch": epoch, "train_loss": train_loss,
+                    "val_loss": val_loss, "val_ser": val_ser})
+        
+        (CHECKPOINT_DIR / "history.json").write_text(json.dumps(history))
+
         saved = val_ser < best_ser
         if saved:
             best_ser = val_ser
