@@ -2,7 +2,18 @@
 
 Run from the repo root:
     python -m src.training [--epochs 10] [--batch-size 16] [--lr 1e-3] [--limit N]
-Saves checkpoints/model.pt and checkpoints/vocab.json (best validation SER).
+
+Extra options for training on another dataset (e.g. camera distorted PrIMuS dataset)
+without modifying existing checkpoints:
+    --data-dir          folder of sample folders
+    --image-suffix      image filename ending, e.g. .png or _distorted.jpg
+    --only-ids-from     keep only samples whose folder names exist in this folder,
+                        so the split matches the clean-data split
+    --checkpoint-dir    where to save model.pt, vocab.json, history.json
+    --init-from         checkpoint dir to start from (fine-tune); reuses its vocab
+    --overwrite         allow writing into a checkpoint dir that already has model.pt
+
+Saves model.pt, vocab.json and history.json
 """
 
 import argparse
@@ -24,8 +35,16 @@ DATA_DIR = Path("sheet music/primus/package_aa")
 CHECKPOINT_DIR = Path("checkpoints")
 
 
-def make_splits(data_dir=DATA_DIR, limit=None):
+def make_splits(data_dir=DATA_DIR, limit=None, image_suffix=".png",
+                token_to_id=None, only_ids_from=None):
     folders = sorted(p for p in Path(data_dir).iterdir() if p.is_dir())
+
+    # keep only sample IDs that also exist in clean dataset, so the shuffle
+    # below produces the same split as on that dataset
+    if only_ids_from:
+        keep = {p.name for p in Path(only_ids_from).iterdir() if p.is_dir()}
+        folders = [f for f in folders if f.name in keep]
+
     random.Random(42).shuffle(folders)   # seed 42 -> same shuffle every run
     if limit:
         folders = folders[:limit]
@@ -36,9 +55,14 @@ def make_splits(data_dir=DATA_DIR, limit=None):
     val_dirs = folders[int(0.7 * n): int(0.85 * n)]
     test_dirs = folders[int(0.85 * n):]
 
-    label_paths = [d / (d.name + ".semantic") for d in folders]
-    token_to_id, id_to_token = build_vocab(label_paths)
-    datasets = tuple(PrimusDataset(d, token_to_id)
+    if token_to_id is None:
+        label_paths = [d / (d.name + ".semantic") for d in folders]
+        token_to_id, id_to_token = build_vocab(label_paths)
+    else:
+        # reuse an existing vocabulary so token numbers match saved weights
+        id_to_token = {0: "<blank>", **{i: t for t, i in token_to_id.items()}}
+
+    datasets = tuple(PrimusDataset(d, token_to_id, image_suffix)
                      for d in (train_dirs, val_dirs, test_dirs))
     return datasets, token_to_id, id_to_token
 
@@ -83,11 +107,28 @@ def main():
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--limit", type=int, default=None,
                         help="use only N samples (for quick tests)")
+    parser.add_argument("--data-dir", default=str(DATA_DIR))
+    parser.add_argument("--image-suffix", default=".png")
+    parser.add_argument("--only-ids-from", default=None)
+    parser.add_argument("--checkpoint-dir", default=str(CHECKPOINT_DIR))
+    parser.add_argument("--init-from", default=None)
+    parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+
+    ckpt_dir = Path(args.checkpoint_dir)
+    if (ckpt_dir / "model.pt").exists() and not args.overwrite:
+        raise SystemExit(f"{ckpt_dir}/model.pt already exists. "
+                         "Choose a new --checkpoint-dir (or pass --overwrite).")
 
     device = torch.device("cuda" if torch.cuda.is_available()
                           else "mps" if torch.backends.mps.is_available() else "cpu")
-    (train_ds, val_ds, test_ds), token_to_id, id_to_token = make_splits(limit=args.limit)
+
+    vocab = None
+    if args.init_from:
+        vocab = json.loads((Path(args.init_from) / "vocab.json").read_text())
+
+    (train_ds, val_ds, test_ds), token_to_id, id_to_token = make_splits(
+        args.data_dir, args.limit, args.image_suffix, vocab, args.only_ids_from)
     print(f"device={device} train={len(train_ds)} val={len(val_ds)} "
           f"test={len(test_ds)} vocab={len(token_to_id)}")
 
@@ -98,17 +139,18 @@ def main():
         loader(train_ds, True), loader(val_ds, False), loader(test_ds, False))
 
     model = CRNN(num_classes=len(token_to_id) + 1).to(device)
+    if args.init_from:
+        model.load_state_dict(torch.load(Path(args.init_from) / "model.pt",
+                                         map_location=device))
+        print(f"initialized from {args.init_from}")
     criterion = CTCSequenceLoss(blank=0)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
 
-    CHECKPOINT_DIR.mkdir(exist_ok=True)
-    (CHECKPOINT_DIR / "vocab.json").write_text(json.dumps(token_to_id))
+    ckpt_dir.mkdir(parents=True, exist_ok=True)
+    (ckpt_dir / "vocab.json").write_text(json.dumps(token_to_id))
 
     best_ser = float("inf")
-
-    # keep track of epoch history
     history = []
-
     for epoch in range(1, args.epochs + 1):
         start = time.time()
         print(f"--- epoch {epoch}/{args.epochs} ---", flush=True)
@@ -116,22 +158,19 @@ def main():
                                   id_to_token, optimizer, name="train")
         val_loss, val_ser = run_epoch(model, val_loader, criterion, device,
                                       id_to_token, name="val")
-
-        history.append({"epoch": epoch, "train_loss": train_loss,
-                    "val_loss": val_loss, "val_ser": val_ser})
-        
-        (CHECKPOINT_DIR / "history.json").write_text(json.dumps(history))
-
         saved = val_ser < best_ser
         if saved:
             best_ser = val_ser
-            torch.save(model.state_dict(), CHECKPOINT_DIR / "model.pt")
+            torch.save(model.state_dict(), ckpt_dir / "model.pt")
+        history.append({"epoch": epoch, "train_loss": train_loss,
+                        "val_loss": val_loss, "val_ser": val_ser})
+        (ckpt_dir / "history.json").write_text(json.dumps(history))
         print(f"epoch {epoch}/{args.epochs} done in {time.time() - start:.0f}s: "
               f"train_loss={train_loss:.3f} val_loss={val_loss:.3f} "
               f"val_SER={val_ser:.3f}" + (" (saved best)" if saved else ""),
               flush=True)
 
-    model.load_state_dict(torch.load(CHECKPOINT_DIR / "model.pt", map_location=device))
+    model.load_state_dict(torch.load(ckpt_dir / "model.pt", map_location=device))
     test_loss, test_ser = run_epoch(model, test_loader, criterion, device, id_to_token)
     print(f"test: loss={test_loss:.3f} SER={test_ser:.3f}")
 

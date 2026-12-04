@@ -25,12 +25,15 @@ from src.vocab import read_tokens
 class PrimusDataset(Dataset):
     """Holds a list of folders and loads one image at a time."""
 
-    def __init__(self, sample_dirs, token_to_id):
+    def __init__(self, sample_dirs, token_to_id, image_suffix=".png"):
         # a list of folders (e.g., all the training folders)
         self.sample_dirs = sample_dirs
 
         # dictionary that turns each symbol into a number (from vocab.py)
         self.token_to_id = token_to_id
+
+        # distorted images are in .jpg, so we need to accept multiple image types
+        self.image_suffix = image_suffix
 
     def __len__(self):
         # how many samples there are (one folder = one sample)
@@ -42,7 +45,7 @@ class PrimusDataset(Dataset):
         name = folder.name
 
         # loads the image
-        image_path = folder / (name + ".png")
+        image_path = folder / (name + self.image_suffix)
         img = load_image(str(image_path))
 
         # loads the label symbols
@@ -101,9 +104,13 @@ def collate_batch(batch):
             flat_labels.append(number)
 
     # convert to PyTorch tensors
-    images_tensor = torch.from_numpy(padded)                        # (B, 1, 64, max_width)
-    labels_tensor = torch.tensor(flat_labels, dtype=torch.long)     # all labels in one list
-    widths_tensor = torch.tensor(widths, dtype=torch.long)          # real pixel widths
-    lengths_tensor = torch.tensor(label_lengths, dtype=torch.long)  # symbols per label
+    # (B, 1, 64, max_width)
+    images_tensor = torch.from_numpy(padded)
+    labels_tensor = torch.tensor(
+        flat_labels, dtype=torch.long)     # all labels in one list
+    widths_tensor = torch.tensor(
+        widths, dtype=torch.long)          # real pixel widths
+    lengths_tensor = torch.tensor(
+        label_lengths, dtype=torch.long)  # symbols per label
 
     return images_tensor, labels_tensor, widths_tensor, lengths_tensor

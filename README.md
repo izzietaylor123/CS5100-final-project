@@ -6,7 +6,7 @@ Reads an image of a single staff of printed sheet music, predicts its musical sy
 staff image ──► CRNN (CNN + BiLSTM, CTC) ──► symbol sequence ──► synthesized audio
 ```
  
-Trained on the [PrIMuS](https://grfia.dlsi.ua.es/primus/) dataset. Predictions use its semantic encoding, e.g. `clef-G2  timeSignature-2/4  note-A4_quarter  barline`.
+Trained on the [PrIMuS](https://grfia.dlsi.ua.es/primus/) dataset, then fine-tuned on Camera-PrIMuS, a version of the same samples with simulated camera distortions. Predictions use their semantic encoding, e.g. `clef-G2  timeSignature-2/4  note-A4_quarter  barline`.
  
 ## How it works
  
@@ -41,6 +41,15 @@ Download [PrIMuS](https://grfia.dlsi.ua.es/primus/packages/primusCalvoRizoApplie
 sheet music/primus/package_aa/<sample>/<sample>.png
                                       /<sample>.semantic
 ```
+
+**Camera-PrIMuS**: The same samples as distorted images, used for fine-tuning. Download `CameraPrIMuS.tgz` from the [PrIMuS page](https://grfia.dlsi.ua.es/primus/), and place it at:
+
+```
+sheet music/camera_primus/Corpus/<sample>/<sample>_distorted.jpg
+                                         /<sample>.semantic
+```
+
+Each sample folder also contains the clean `<sample>.png`, so the training command below selects the distorted image with `--image-suffix`.
  
 ## Usage
  
@@ -51,17 +60,43 @@ Run everything from the repo root.
 ```bash
 python -m src.training --epochs 10
 ```
+
+Training refuses to run if the checkpoint folder already contains `model.pt`. Use a new `--checkpoint-dir`, or pass `--overwrite`.
+
+**Fine-tune on camera images** (starts from the clean model and saves to a separate folder, leaving `checkpoints/` untouched):
+
+```bash
+python -m src.training \
+  --data-dir "sheet music/camera_primus/Corpus" \
+  --only-ids-from "sheet music/primus/package_aa" \
+  --image-suffix _distorted.jpg \
+  --init-from checkpoints \
+  --checkpoint-dir checkpoints_camera \
+  --lr 3e-4 --epochs 5
+```
+
+| Option | Purpose |
+|---|---|
+| `--data-dir` | Folder of sample folders to train on (default: the clean `package_aa`) |
+| `--image-suffix` | Image filename ending, `.png` (default) or `_distorted.jpg` |
+| `--only-ids-from` | Keep only sample IDs found in this folder, so the train/val/test split matches the clean one |
+| `--init-from` | Start from this checkpoint folder and reuse its `vocab.json` |
+| `--checkpoint-dir` | Where to save `model.pt`, `vocab.json` and `history.json` (default: `checkpoints`) |
+| `--overwrite` | Allow writing into a folder that already has `model.pt` |
+| `--limit N` | Use only N samples, for quick tests |
  
 **Predict and play** a staff image:
  
 ```bash
-python -m src.predict "sheet music/primus/package_ab/<sample>/<sample>.png" --out out.wav
+python -m src.predict "sheet music/primus/package_aa/<sample>/<sample>.png" --out out.wav
 ```
+
+Use `--checkpoint-dir checkpoints_camera` to predict with the camera fine-tuned model (default: `checkpoints`).
  
 **Play a `.semantic` file** (no model needed):
  
 ```bash
-python src/convert_to_music.py "sheet music/primus/package_ab/<sample>/<sample>.semantic"
+python src/convert_to_music.py "sheet music/primus/package_aa/<sample>/<sample>.semantic"
 ```
  
 ## Project layout
@@ -70,5 +105,6 @@ python src/convert_to_music.py "sheet music/primus/package_ab/<sample>/<sample>.
 src/            preprocessing, dataset, model, CTC loss, training, decoding, audio synthesis
 test_scripts/   unit-style checks (pooling, CTC loss, preprocessing) and visualizations of conv/pooling
 checkpoints/    trained weights and vocab (created by training; git-ignored)
+checkpoints_camera/   camera fine-tuned weights and vocab (git-ignored)
 ```
  
