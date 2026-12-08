@@ -55,17 +55,17 @@ def compare_to_truth(predicted, truth, show_sections=True):
     positional, _ = positional_accuracy(predicted, truth)
 
     if show_sections:
-        print(f"\n{'#':>3}  {'score':>5}  {'true':<28} {'predicted':<28} note")
+        print(f"\n{'#':>3}  {'score':>5}  {'true':<28} {'predicted':<28} comment")
         for i, ((t, p), score) in enumerate(zip(pairs, scores)):
             if t is None:
-                note = "extra token"
+                comment = "(extra token)"
             elif p is None:
-                note = "missed token"
+                comment = "(missed token)"
             elif t != p:
-                note = "wrong token"
+                comment = "(wrong token)"
             else:
-                note = ""
-            print(f"{i:>3}  {score:>5}  {t or '-':<28} {p or '-':<28} {note}")
+                comment = "(correct)"
+            print(f"{i:>3}  {score:>5}  {t or '-':<28} {p or '-':<28} {comment}")
 
     ser = edit_distance(predicted, truth) / max(len(truth), 1)
     print(f"\nSections matched: {sum(scores)}/{len(scores)}")
@@ -88,7 +88,6 @@ def main():
 
     model, id_to_token = load_model(args.checkpoint_dir)
     tokens = image_to_tokens(args.image, model, id_to_token)
-    print("Predicted:", "\t".join(tokens))
 
     if not args.no_compare:
         semantic_path = find_semantic_file(args.image)
@@ -96,6 +95,8 @@ def main():
             compare_to_truth(tokens, read_tokens(semantic_path))
         else:
             print("No .semantic file next to the image; skipping comparison.")
+            print("Predicted:", "\t".join(tokens)) # print just the predicted tokens if we can't compare to truth
+
 
     audio = sample_to_audio(tokens, bpm=args.bpm, play=not args.no_play)
     if args.out:
