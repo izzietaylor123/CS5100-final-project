@@ -61,14 +61,16 @@ def compare_to_truth(predicted, truth, show_sections=True):
                 comment = "(extra token)"
             elif p is None:
                 comment = "(missed token)"
+            elif score == 0.5:
+                comment = "(half right: pitch or duration)"
             elif t != p:
                 comment = "(wrong token)"
             else:
                 comment = "(correct)"
-            print(f"{i:>3}  {score:>5}  {t or '-':<28} {p or '-':<28} {comment}")
+            print(f"{i:>3}  {score:>5g}  {t or '-':<28} {p or '-':<28} {comment}")
 
     ser = edit_distance(predicted, truth) / max(len(truth), 1)
-    print(f"\nSections matched: {sum(scores)}/{len(scores)}")
+    print(f"\nSections matched: {sum(scores):g}/{len(scores)}")
     print(f"Aligned accuracy: {accuracy:.1%}")
     print(f"Positional accuracy (no alignment): {positional:.1%}")
     print(f"Symbol error rate (edit distance): {ser:.1%}")

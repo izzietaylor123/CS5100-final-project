@@ -44,10 +44,45 @@ def symbol_error_rate(predictions, references):
     return errors / max(total, 1)
 
 
+def split_note(token):
+    """Split a note token into (kind, pitch, duration), or return None so that we can give partial credit for notes.
+
+    e.g. "note-Bb4_eighth." -> ("note", "Bb4", "eighth.")
+         "gracenote-C5_sixteenth" -> ("gracenote", "C5", "sixteenth")
+    The duration keeps any dots / fermata, so "quarter" != "quarter.".
+    """
+    if token is None or not (token.startswith("note-") or token.startswith("gracenote-")):
+        return None
+    kind, rest = token.split("-", 1)
+    if "_" not in rest:
+        return None
+    pitch, duration = rest.split("_", 1)
+    return kind, pitch, duration
+
+
+def token_score(reference, prediction):
+    """How well a predicted token matches the true token.
+
+    1 -> Exact match: The predicted token is identical to the true token.
+    0.5 -> Partial match: For two notes of the same kind, give 0.5 for the right
+    pitch and 0.5 for the right duration (so right pitch / wrong length = 0.5).
+    0 -> No match: Fully wrong, missing, or extra token.
+    """
+    if reference is None or prediction is None:
+        return 0
+    if reference == prediction:
+        return 1
+    r, p = split_note(reference), split_note(prediction)
+    if r is None or p is None or r[0] != p[0]:
+        return 0
+    return 0.5 * (r[1] == p[1]) + 0.5 * (r[2] == p[2])
+
+
 def positional_accuracy(prediction, reference):
     """Compare two token lists section by section (position i vs position i).
 
-    Each position scores 1 if the tokens match exactly and 0 if they don't.
+    Each position is scored with token_score (1 for an exact match, 0.5 for a
+    note with only the pitch or only the duration right, 0 otherwise).
     If one list is longer, its extra positions count as 0.
     Returns (accuracy, scores), where accuracy = sum(scores) / len(scores).
     """
@@ -56,7 +91,7 @@ def positional_accuracy(prediction, reference):
     for i in range(n):
         p = prediction[i] if i < len(prediction) else None
         r = reference[i] if i < len(reference) else None
-        scores.append(1 if p is not None and p == r else 0)
+        scores.append(token_score(r, p))
     return sum(scores) / max(n, 1), scores
 
 
@@ -107,11 +142,12 @@ def align_tokens(prediction, reference):
 def aligned_accuracy(prediction, reference):
     """Like positional_accuracy, but scores sections after aligning them.
 
-    Each aligned pair scores 1 if the tokens match and 0 otherwise (wrong,
+    Each aligned pair is scored with token_score: 1 for a match, 0.5 for a
+    note with only the pitch or only the duration right, 0 otherwise (wrong,
     missing or extra). Returns (accuracy, pairs, scores).
     """
     pairs = align_tokens(prediction, reference)
-    scores = [1 if r is not None and r == p else 0 for r, p in pairs]
+    scores = [token_score(r, p) for r, p in pairs]
     return sum(scores) / max(len(scores), 1), pairs, scores
 
 
