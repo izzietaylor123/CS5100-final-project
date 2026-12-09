@@ -18,6 +18,7 @@ Saves model.pt, vocab.json and history.json
 
 import argparse
 import json
+import os
 import random
 import time
 from pathlib import Path
@@ -35,25 +36,42 @@ DATA_DIR = Path("sheet music/primus/package_aa")
 CHECKPOINT_DIR = Path("checkpoints")
 
 
-def make_splits(data_dir=DATA_DIR, limit=None, image_suffix=".png",
-                token_to_id=None, only_ids_from=None):
-    folders = sorted(p for p in Path(data_dir).iterdir() if p.is_dir())
+def subfolder_names(path):
+    """Names of the folders directly inside path.
+
+    os.scandir knows whether each entry is a folder without a separate disk
+    lookup per entry, which is much faster than Path.is_dir() on ~90k samples.
+    """
+    with os.scandir(path) as entries:
+        return [e.name for e in entries if e.is_dir()]
+
+
+def split_folders(data_dir=DATA_DIR, limit=None, only_ids_from=None):
+    """Return (train_dirs, val_dirs, test_dirs): a fixed 70/15/15 split."""
+    names = sorted(subfolder_names(data_dir))
 
     # keep only sample IDs that also exist in clean dataset, so the shuffle
     # below produces the same split as on that dataset
     if only_ids_from:
-        keep = {p.name for p in Path(only_ids_from).iterdir() if p.is_dir()}
-        folders = [f for f in folders if f.name in keep]
+        keep = set(subfolder_names(only_ids_from))
+        names = [n for n in names if n in keep]
 
+    folders = [Path(data_dir) / n for n in names]
     random.Random(42).shuffle(folders)   # seed 42 -> same shuffle every run
     if limit:
         folders = folders[:limit]
 
-    # 70/15/15 split for training, validation, and testing
     n = len(folders)
-    train_dirs = folders[: int(0.7 * n)]
-    val_dirs = folders[int(0.7 * n): int(0.85 * n)]
-    test_dirs = folders[int(0.85 * n):]
+    return (folders[: int(0.7 * n)],
+            folders[int(0.7 * n): int(0.85 * n)],
+            folders[int(0.85 * n):])
+
+
+def make_splits(data_dir=DATA_DIR, limit=None, image_suffix=".png",
+                token_to_id=None, only_ids_from=None):
+    # 70/15/15 split for training, validation, and testing
+    train_dirs, val_dirs, test_dirs = split_folders(data_dir, limit, only_ids_from)
+    folders = train_dirs + val_dirs + test_dirs
 
     if token_to_id is None:
         label_paths = [d / (d.name + ".semantic") for d in folders]

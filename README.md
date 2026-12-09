@@ -88,7 +88,7 @@ python -m src.training \
 **Predict and play** a staff image:
  
 ```bash
-python -m src.predict "sheet music/primus/package_aa/<sample>/<sample>.png" --out out.wav
+python -m src.predict "sheet music/primus/package_aa/<sample>/<sample>.png" --out {save_path}.wav
 ```
 
 Use `--checkpoint-dir checkpoints_camera` to predict with the camera fine-tuned model (default: `checkpoints`).
@@ -96,9 +96,13 @@ Use `--checkpoint-dir checkpoints_camera` to predict with the camera fine-tuned 
 **Play a `.semantic` file** (no model needed):
  
 ```bash
-python src/convert_to_music.py "sheet music/primus/package_aa/<sample>/<sample>.semantic"
+python -m src.convert_to_music "sheet music/primus/package_aa/<sample>/<sample>.semantic"
 ```
- 
+**Analyze the models**:
+ ```bash
+python -m src.accuracy --n {number of samples, default 100} --seed {to reproduce results, optional}
+```
+
 ## Project layout
  
 ```
