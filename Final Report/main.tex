@@ -55,7 +55,7 @@
 
 % ===== TITLE BLOCK =====
 \begin{center}
-  {\Large\bfseries\color{headcolor} Optimal Music Recognition}\\[4pt]
+  {\Large\bfseries\color{headcolor} Optical Music Recognition with CRNN + CTC Loss}\\[4pt]
   {\normalsize Isabel Taylor, Madhu Vadhani Madasamy, Ieva Sagaitis}\\[2pt]
 \end{center}
 
@@ -64,13 +64,21 @@
 % ===== 1. MOTIVATION & PROBLEM STATEMENT =====
 \section{Motivation \& Problem Statement}
 
-Describe the real-world problem your project addresses and explain
-why it matters. Identify the specific gap, limitation, or
-opportunity that motivates this work. State the core research
-question or engineering goal in one clear sentence.
-Cite relevant prior work or context that frames the problem
-(1--2 references are sufficient). Aim for roughly 7--8 sentences.
-
+For musicians, listening to someone else play the piece of music you are learning can be a crucial
+part of the learning and practicing process. However, there is not always an available recording of 
+the piece you are learning, especially if the piece you are learning is a newer/nicher composition. 
+We wanted to create a tool that can help with this, by creating a model that can simply look at a
+piece of sheet music and generate a .wav file of the melody being played. Our core research question is:
+can we create a useful model that can consistently and accurately read sheet music, despite its sequential
+and complex nature? During our initial research, we set out to find an appropriate dataset and found PriMuS,
+a dataset designed specifically for Optical Music Recognition (OMR) tasks. This dataset contains 87678 
+real-music incipits (the first few bars of a piece of music) in png format, along with multiple true label
+encodings. Specifically for our project, we chose to use the semantic encoding. You can find more information
+about PriMuS and their work \href{https://grfia.dlsi.ua.es/primus/}{here}. While this dataset is vastly helpful
+for this project, it also revealed a large limitation of this field: there is a lack of varied sheets of music available 
+for model training. This dataset contains only synthetic incipits and syntehtically distorted versions (to mimic camera 
+distortions). In practice, it would be ideal to create a tool that can take a scan of a full sheet of music, but 
+with this kind of dataset, we are limited to working with only single lines of music.
 
 % ===== 2. APPROACH =====
 \section{Approach}
@@ -122,11 +130,9 @@ Aim for roughly 6--8 sentences.
     \toprule
     \textbf{Member} & \textbf{Primary Contributions} & \textbf{Approx.\ \%} \\
     \midrule
-    Member 1 & \placeholder{e.g., System design, agent logic}          & 20\% \\
-    Member 2 & \placeholder{e.g., Data pipeline, evaluation scripts}   & 20\% \\
-    Member 3 & \placeholder{e.g., Environment design and implementation} & 20\% \\
-    Member 4 & \placeholder{e.g., Data pipeline, evaluation scripts}  & 20\% \\
-    Member 5 & \placeholder{e.g., System design, agent logic}  & 20\% \\
+    Isabel Taylor 1 & \placeholder{Data split, CRNN, Decoding/Conversion to audio, Accuracy Analysis}          & 33\% \\
+    Ieva Sagaitis & \placeholder{e.g., Data pipeline, evaluation scripts}   & 33\% \\
+    Madhu Vadhani Madasamy & \placeholder{e.g., Environment design and implementation} & 33\% \\
     \bottomrule
   \end{tabularx}
 \end{tcolorbox}
@@ -136,12 +142,12 @@ Aim for roughly 6--8 sentences.
 % FEEL FREE TO ADJUST THE SIZE OF THE tcolorbox AS NEEDED
 \begin{tcolorbox}[sectionbox, height=4.7cm, valign=top]
   \textbf{GitHub Repository:}
-  \href{https://github.com/your-org/your-repo}%
-       {\texttt{https://github.com/your-org/your-repo}}\\ 
+  \href{https://github.com/izzietaylor123/CS5100-final-project}%
+       {\texttt{https://github.com/izzietaylor123/CS5100-final-project}}\\ 
     Ensure you add the repo link in both arguments of the href.
     Ensure repo is public, or add instructor as a collaborator.\vspace{1em}
 
-  \textbf{Project Tracker:} \href{https://github.com/your-org/your-repo}{\texttt{https://github.com/your-org/projects/your-project}}\\
+  \textbf{Project Tracker:} \href{https://github.com/users/izzietaylor123/projects/1}{\texttt{https://github.com/users/izzietaylor123/projects/1}}\\
   Ensure you add the tracker link in both arguments of the href.
 
   \vspace{6pt}
