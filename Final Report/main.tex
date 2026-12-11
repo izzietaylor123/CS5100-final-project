@@ -1,4 +1,7 @@
 \documentclass[11pt, letterpaper]{article}
+\usepackage{url}
+\usepackage{xcolor}
+\definecolor{placeholder}{rgb}{0.5,0.5,0.5}
 
 % ---------- packages ----------
 \usepackage[margin=0.7in]{geometry}
@@ -55,7 +58,7 @@
 
 % ===== TITLE BLOCK =====
 \begin{center}
-  {\Large\bfseries\color{headcolor} Optical Music Recognition with CRNN + CTC Loss}\\[4pt]
+  {\Large\bfseries\color{headcolor} Optimal Music Recognition with CRNN}\\[4pt]
   {\normalsize Isabel Taylor, Madhu Vadhani Madasamy, Ieva Sagaitis}\\[2pt]
 \end{center}
 
@@ -65,59 +68,48 @@
 \section{Motivation \& Problem Statement}
 
 For musicians, listening to someone else play the piece of music you are learning can be a crucial
-part of the learning and practicing process. However, there is not always an available recording of 
-the piece you are learning, especially if the piece you are learning is a newer/nicher composition. 
-We wanted to create a tool that can help with this, by creating a model that can simply look at a
-piece of sheet music and generate a .wav file of the melody being played. Our core research question is:
-can we create a useful model that can consistently and accurately read sheet music, despite its sequential
-and complex nature? During our initial research, we set out to find an appropriate dataset and found PriMuS,
-a dataset designed specifically for Optical Music Recognition (OMR) tasks. This dataset contains 87678 
-real-music incipits (the first few bars of a piece of music) in png format, along with multiple true label
-encodings. Specifically for our project, we chose to use the semantic encoding. You can find more information
-about PriMuS and their work \href{https://grfia.dlsi.ua.es/primus/}{here}. While this dataset is vastly helpful
-for this project, it also revealed a large limitation of this field: there is a lack of varied sheets of music available 
-for model training. This dataset contains only synthetic incipits and syntehtically distorted versions (to mimic camera 
-distortions). In practice, it would be ideal to create a tool that can take a scan of a full sheet of music, but 
-with this kind of dataset, we are limited to working with only single lines of music.
+part of the learning and practicing process. However, there is not always an available recording of the piece you are learning, especially if the piece you are learning is a newer/nicher composition. We wanted to create a tool that can help with this by creating a model that can simply look at a piece of sheet music and generate a .wav file of the melody being played. Our core research question is: can we create a useful model that can consistently and accurately read sheet music, despite its sequential and complex nature? During our initial research, we set out to find an appropriate dataset and found PriMuS, a dataset designed specifically for Optical Music Recognition (OMR) tasks. This dataset contains 87678 real-music incipits (the first few bars of a piece of music) in PNG format, along with multiple true label encodings. Specifically for our project, we chose to use the semantic encoding. You can find more information about PriMuS and their work \href{https://grfia.dlsi.ua.es/primus/}{here}. While this dataset is very helpful
+for this project, it also revealed a large limitation of this field: there is a lack of varied sheets of music available for model training. This dataset contains only synthetic incipits and synthetically distorted versions (to mimic camera distortions). In practice, it would be ideal to create a tool that can take a scan of a full sheet of music, but with this kind of dataset, we are limited to working with only single lines of music.
+
 
 % ===== 2. APPROACH =====
 \section{Approach}
 
-Summarize your technical approach at a high level. Describe the
-system architecture or methodology, key algorithms or models used,
-and the most important design decisions. If applicable, include a
-small figure or diagram (use \textbackslash includegraphics), and resize to stay within bounded box area.
-Mention the primary tools, frameworks, or libraries
-(e.g., PyTorch, Mesa, Gymnasium, PettingZoo).
-Clearly state any assumptions or scope limitations.
-Aim for roughly 10--12 sentences or equivalent with an optional figure.
+Our project implements an Optical Music Recognition (OMR) system that converts images of printed sheet music into playable audio using a Convolutional Recurrent Neural Network (CRNN). The input images are preprocessed by converting them to grayscale, resizing them to a fixed height of 64 pixels, and inverting their intensity so that musical notation is represented by higher pixel values. The visual feature extraction stage uses three convolutional blocks, each incorporating convolution, ReLU activation, and max pooling to progressively extract relevant features from the sheet music. \\[1pt]
+
+These extracted features are then passed to a two-layer Bidirectional Long Short-Term Memory (BLSTM) network, which captures sequential dependencies and contextual information across the musical notation. A linear classification layer maps the recurrent network outputs to probabilities over the musical symbol vocabulary. \\[1pt]
+
+We use Connectionist Temporal Classification (CTC) loss to train the network without requiring explicit alignment between individual image regions and their corresponding musical symbols. During training, the dataset is divided into training, validation, and test sets using a 70/15/15 split. \\[1pt]
+
+To evaluate robustness against image quality variations, we further fine-tune the trained model using Camera-PrIMuS, which contains synthetically distorted versions of the original images while preserving the same data split. At inference time, greedy CTC decoding converts the model’s predictions into semantic musical symbol sequences, which are subsequently mapped to pitches and durations to synthesize playable audio waveforms. \\[1pt]
+
+The entire pipeline is implemented using PyTorch and is designed to process individual staves of printed sheet music rather than complete multi-staff musical scores. \\[1pt]
+
 
 % ===== 3. KEY RESULTS =====
 \section{Key Results}
 
-Present the most important quantitative and/or qualitative results.
-Include 1--2 key metrics, comparisons, or summary statistics.
-Interpret the results: what worked well, what was surprising,
-and how do the outcomes compare with your initial expectations
-or baselines? Aim for roughly 10--12 sentences or equivalent. Small tables, figures, or charts may be embedded here, and/or in the first box on the next page (examples below).
+Within our project, we measured the performance of our model by using validation symbol error rate (SER), which is the edit distance between predicted and true sequences divided by the total length of the sequence (i.e., the minimum number of edits to turn the reference image into the prediction image produced by the model). On clean, synthetic images, our model was trained for 10 epochs, and the SER dropped from 28.4$\%$ after the first epoch to about 1.3$\%$ by epoch 8, where it plateaued (as seen below in Figure 1). The training and validation loss converged closely together at the end (0.036 vs. 0.057 at epoch 10); therefore, there is little evidence of overfitting. On the distorted camera images, our model trained for 5 epochs and reached an SER of 3$\%$ (as seen below in Figure 2). The validation loss flattened around 0.12, while the training loss kept falling. Therefore, with further epochs, we could have expected overfitting to occur. \\[1pt] 
 
-\begin{center}
-\includegraphics[width=0.42\linewidth]{Picture.png}\hspace{4em}
-\includegraphics[width=0.42\linewidth]{Picture2.png}    
-\end{center}
+As a result, we were surprised by how well our model performed. We didn’t have a specific baseline or expectation coming into this project, as most of us were unfamiliar with neural networks. However, our model transcribed the vast majority of images essentially perfectly. On 100 randomly selected unseen test images, the model achieved an average aligned accuracy of 98.6$\%$ on the synthetic images and 98.2$\%$ on the camera-distorted images. Overall, the model transcribed the synthetic data very accurately, and the camera distortion increased the error rate, but that is to be expected, given the quality of the images. \\[1pt]
 
-Replace these figures with your own, or remove them and use this space for more text. Ensure all text in your figures are clear and readable at this scale, similar to these examples.
+
+\textbf{For the regular images:} \\
+\includegraphics[width=0.8\linewidth]{loss_curve.png}\hspace{4em} \\
+\textbf{For the camera-distorted images:} \\
+\includegraphics[width=0.8\linewidth]{loss_curve_distorted.png}\\
 
 % ===== 4. CHALLENGES & LESSONS LEARNED =====
 \section{Challenges \& Lessons Learned}
 
 % --> REMOVE THE \placeholder ENV BELOW, AND ADD YOUR OWN TEXT  <-- %
-Discuss the main technical and organizational challenges
-encountered during the project. For each challenge, briefly
-explain how the team addressed or mitigated it.
-Highlight lessons learned that would be valuable for future
-work or for other teams tackling similar problems.
-Aim for roughly 6--8 sentences.
+One lesson that would be valuable for future work would be to test our model on more realistic distortions, increasing the robustness of our model. Training on a wider mix of images (e.g., real phone photos, different textures, perspectives etc.) would test whether our approach holds up outside of the PriMuS dataset. Currently, synthetic images do not generalize well to images that a user might input to the model (e.g., a user who was learning sheet music and inputs an image from their phone). Although we also expanded our model training to the Camera-PriMuS images, these images are also synthetically created. These distortions do not always perfectly capture nuances that one might find with real-world photos. More rigorous training on different data (even data that a future group could manually create) would prove its applicability to real-world scenarios. \\[1pt]
+
+A second lesson that our group learned was reusing the same seeded split across our datasets, so that we never evaluated our model on images that it has already seen during training. Reusing the same seeded split allowed us to determine that any difference that we saw in our results did not come from the variation in the data, but rather anything we might have adjusted in our model. Within the dataset we chose, every image in the regular PriMuS dataset contained a complimentary Camera-PriMuS image. Therefore, we were able to remain consistent across datasets when evaluating the accuracy of our model when testing it on both distorted and regular images. This also allowed our group to reproduce results.\\[1pt]
+
+As briefly mentioned in the motivation, one challenge that we ran into was limitations in data we could find. While the PriMuS dataset is thorough, it is limited to incipits of music in a certain style (one-line melodies, no tempo/dynamics marking, no lyrics). For real-world users, being able to submit an image of any sheet of music would be optimal, but the current dataset would likely not generalize well to other styles of sheet music. To handle the multi-line issue, we considered adding an additional pre-processing pipeline to take in a multi-line sheet of music, break it up into individual lines, and feed those into the CRNN trained on PriMuS. With that approach, though, we would also need to abide by the complex carry-over rules of music (ie the time signature is only explicitly written at the beginning of the first line, or an accidental that ties into another bar on the next line needs to persist). Even with this potential pipeline, without another large dataset with examples of stylistic variations, the model would still likely not achieve high accuracy on music that did not match PriMuS’s style. Ultimately, for the scope of this project we decided to stick with just the incipits, but it would be interesting future work to try and adapt the system to also analyze a wider range of sheet music formats. \\[1pt]
+
+A second, broader challenge for our team was that most of us were new to neural nets, especially building them by hand, and so the decision of simply where to start was difficult. The three of us did independent research, consulted Raj and our TA Jason, and looked at the approach that the study surrounding our dataset took. We narrowed our options down to two main approaches— segmenting the inputs, then using a CNN + hidden Markov model, or using a CRNN + CTC loss (which we ultimately chose). It was challenging to dive into a project surrounding topics none of us were super familiar with, but it helped us work on our research and exploration skills. 
 
 
 % ===== 5. INDIVIDUAL CONTRIBUTIONS =====
@@ -130,9 +122,9 @@ Aim for roughly 6--8 sentences.
     \toprule
     \textbf{Member} & \textbf{Primary Contributions} & \textbf{Approx.\ \%} \\
     \midrule
-    Isabel Taylor 1 & \placeholder{Data split, CRNN, Decoding/Conversion to audio, Accuracy Analysis}          & 33\% \\
-    Ieva Sagaitis & \placeholder{e.g., Data pipeline, evaluation scripts}   & 33\% \\
-    Madhu Vadhani Madasamy & \placeholder{e.g., Environment design and implementation} & 33\% \\
+    Isabel Taylor & \placeholder{Data split, CRNN, Decoding/Conversion to audio, Accuracy Analysis}          & 33\% \\
+    Ieva Sagaitis & \placeholder{Preprocessing steps, Convolutional layers, Evaluation scripts}   & 33\% \\
+    Madhu Vadhani Madasamy & \placeholder{Max pooling layers, CTC Loss, BLTSM layers} & 33\% \\
     \bottomrule
   \end{tabularx}
 \end{tcolorbox}
@@ -140,7 +132,7 @@ Aim for roughly 6--8 sentences.
 % ===== 6. REPOSITORY & REFERENCES =====
 \section{Repository \& References}
 % FEEL FREE TO ADJUST THE SIZE OF THE tcolorbox AS NEEDED
-\begin{tcolorbox}[sectionbox, height=4.7cm, valign=top]
+\begin{tcolorbox}[sectionbox, height=5cm, valign=top]
   \textbf{GitHub Repository:}
   \href{https://github.com/izzietaylor123/CS5100-final-project}%
        {\texttt{https://github.com/izzietaylor123/CS5100-final-project}}\\ 
@@ -153,13 +145,11 @@ Aim for roughly 6--8 sentences.
   \vspace{6pt}
   \textbf{Key References:}
   \begin{enumerate}[leftmargin=1.4em, itemsep=1pt, topsep=2pt, label={[\arabic*]}]
-    \item \placeholder{Author(s), ``Title,'' Venue, Year. Brief annotation.}
-    \item \placeholder{Author(s), ``Title,'' Venue, Year. Brief annotation.}
-    \item \placeholder{Author(s), ``Title,'' Venue, Year. Brief annotation.}
-  \end{enumerate}
+    \item Juan C. Martinez-Sevilla, et Al., ``P5-13: Sheet Music Benchmark: Standardized Optical Music Recognition Evaluation,'' ISMIR, 2025. Review of current OMR tools: https://ismir2025program.ismir.net/poster\_70.html
+    \item Hinchey, John, ``A review of optical music recognition software,'' Scoring Notes, 2021. Review of current OMR tools: https://www.scoringnotes.com/reviews/a-review-of-optical-music-recognition-software/
+    \item Juan C. Martinez-Sevilla, et Al., ``P5-13: Sheet Music Benchmark: Standardized Optical Music Recognition Evaluation,'' ISMIR, 2025. Review of current OMR tools: https://ismir2025program.ismir.net/poster\_70.html 
+  \end{enumerate} \\
 
-  \vspace{4pt}
-  \placeholder{Add or remove reference entries as needed (3--4 recommended).}
 \end{tcolorbox}
 
 \end{document}
